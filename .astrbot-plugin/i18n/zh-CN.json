@@ -1,14 +1,14 @@
 {
   "metadata": {
     "display_name": "在线测试",
-    "short_desc": "一句话确认 Bot 在线，附带运行诊断与使用统计。",
-    "desc": "一键确认 Bot 是否在线，并附带运行时长、消息延迟、资源占用与使用统计等诊断信息。"
+    "short_desc": "一句话确认 Bot 在线，附带运行诊断、使用统计与 WebUI 面板。",
+    "desc": "一键确认 Bot 是否在线，并附带运行时长、消息延迟、资源占用与使用统计等诊断信息，支持 OneBot 与 QQ 官方机器人。"
   },
   "config": {
     "reply_template": {
       "title": "在线确认回复模板",
       "description": "发送 /测试 时返回的内容。",
-      "hint": "支持占位符：{time} {uptime} {latency} {cost} {user} {platform} {version} {total} {today} {users} {last}。关闭「显示运行时长 / 显示消息延迟」后，对应占位符所在整行会被自动隐藏。"
+      "hint": "支持占位符：{time} {uptime} {latency} {cost} {user} {user_id} {platform} {platform_id} {chat_type} {version} {total} {today} {users} {last}。关闭「显示运行时长 / 显示消息延迟」后，对应占位符所在整行会被自动隐藏。"
     },
     "detail_template": {
       "title": "详细诊断模板",
@@ -45,6 +45,61 @@
     "time_format": {
       "title": "时间格式",
       "description": "使用 Python strftime 格式，例如 %Y-%m-%d %H:%M:%S。"
+    },
+    "admin_user_ids": {
+      "title": "管理员 ID 白名单",
+      "description": "手动指定管理员用户 ID，多个用逗号或空格分隔；留空则只依赖平台提供的角色信息。",
+      "hint": "QQ 官方机器人通常不提供群管理角色，需在此填写自己的用户 ID 才能豁免冷却、使用仅管理员指令。"
+    }
+  },
+  "views": {
+    "overview": {
+      "title": "运行状态",
+      "description": "实时查看在线测试的运行状态、使用统计、最近记录，并可清空统计。",
+      "subtitle": "实时查看在线测试插件的运行情况与使用统计",
+      "auto_refresh": "自动刷新",
+      "refresh": "刷新",
+      "status_loading": "连接中",
+      "status_ok": "运行中",
+      "status_error": "读取失败",
+      "total": "累计测试",
+      "today": "今日测试",
+      "users": "独立用户",
+      "uptime": "运行时长",
+      "hint_total": "自插件启用以来",
+      "hint_today": "按本地日期统计",
+      "hint_users": "去重后的测试用户",
+      "hint_uptime": "插件实例加载至今",
+      "runtime": "运行环境",
+      "top": "高频用户",
+      "recent": "最近记录",
+      "th_time": "时间",
+      "th_user": "用户",
+      "th_platform": "平台",
+      "danger_title": "清空统计",
+      "danger_desc": "删除全部累计次数、用户与最近记录，不可恢复。插件运行状态不受影响。",
+      "reset": "清空统计",
+      "reset_armed": "再次点击确认",
+      "reset_done": "已清空",
+      "empty": "暂无记录",
+      "rt_version": "插件版本",
+      "rt_astrbot": "AstrBot",
+      "rt_python": "Python",
+      "rt_process": "进程运行时长",
+      "rt_memory": "内存占用",
+      "rt_threads": "线程数",
+      "rt_os": "操作系统",
+      "rt_host": "主机名",
+      "chip_cooldown": "冷却",
+      "chip_storage": "存储",
+      "chip_admins": "管理员白名单",
+      "chip_detail": "诊断权限",
+      "detail_admin": "仅管理员",
+      "detail_all": "所有人",
+      "unit_seconds": "秒",
+      "unit_times": "次",
+      "unit_people": "人",
+      "foot_storage": "存储后端"
     }
   }
 }

@@ -8,6 +8,13 @@
 
 LLM 工具：
     check_bot_online  让大模型在对话中主动确认 Bot 在线状态
+
+WebUI 面板：
+    views/overview    实时状态、使用统计、最近记录与统计清空
+
+平台支持：
+    OneBot v11（aiocqhttp）、QQ 官方机器人（qq_official / webhook）等
+    全部适配器；平台名称、昵称缺失与管理员判定差异在 core/platforms.py 统一处理。
 """
 
 from __future__ import annotations
@@ -22,6 +29,7 @@ from astrbot.api import AstrBotConfig, logger
 from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.star import Context, Star
 
+from .core import web as web_api
 from .core.config import PluginSettings
 from .core.diagnostics import (
     RuntimeInfo,
@@ -31,11 +39,19 @@ from .core.diagnostics import (
     format_uptime,
     message_latency_ms,
 )
+from .core.platforms import (
+    chat_type,
+    is_admin,
+    platform_id,
+    platform_label,
+    sender_identity,
+)
 from .core.stats import StatsSnapshot, StatsStore
 from .core.templates import render_template, safe_strftime
 
-PLUGIN_VERSION = "2.0.0"
-PLUGIN_DIR_NAME = "astrbot_plugin_test"
+PLUGIN_VERSION = "2.1.0"
+PLUGIN_NAME = "astrbot_plugin_test"
+PLUGIN_DIR_NAME = PLUGIN_NAME
 _MAX_COOLDOWN_ENTRIES = 2000
 
 HELP_TEXT = (
@@ -47,9 +63,10 @@ HELP_TEXT = (
     "/测试帮助   显示本说明\n"
     "──────────────\n"
     "模板占位符：{time} {uptime} {latency} {cost} {user} {platform} "
-    "{version} {total} {today} {users} {last}\n"
+    "{platform_id} {chat_type} {version} {total} {today} {users} {last}\n"
     "详细诊断额外支持：{astrbot} {python} {memory} {threads} {os} "
-    "{host} {process_uptime} {top}"
+    "{host} {process_uptime} {top}\n"
+    "WebUI 面板：插件详情页 → 运行状态"
 )
 
 
@@ -65,6 +82,7 @@ class BotOnlineTestPlugin(Star):
         super().__init__(context)
         self.config = config or {}
         self._settings = PluginSettings.from_config(self.config)
+        self._admin_ids = frozenset(self._settings.admin_user_ids)
         self._started_at = time.monotonic()
         self._cooldowns: dict[str, float] = {}
         self._stats = StatsStore(
@@ -73,10 +91,12 @@ class BotOnlineTestPlugin(Star):
             kv_put=getattr(self, "put_kv_data", None),
             file_path=self._stats_file_path(),
         )
+        self._register_web_api()
         logger.info(
-            "[在线测试] 插件已加载 v%s，统计存储：%s",
+            "[在线测试] 插件已加载 v%s，统计存储：%s，管理员白名单：%d 人",
             PLUGIN_VERSION,
             self._stats.storage_backend,
+            len(self._admin_ids),
         )
 
     # ------------------------------------------------------------------ 指令
@@ -105,10 +125,12 @@ class BotOnlineTestPlugin(Star):
                 self._settings.dropped_placeholders,
             )
             yield event.plain_result(text)
+            user_id, user_name = sender_identity(event)
             logger.info(
-                "[在线测试] %s(%s) 触发，延迟 %s",
-                event.get_sender_name(),
-                event.get_sender_id(),
+                "[在线测试] %s(%s) 于 %s 触发，延迟 %s",
+                user_name,
+                user_id,
+                platform_label(event),
                 format_latency(latency),
             )
         except Exception:
@@ -120,8 +142,11 @@ class BotOnlineTestPlugin(Star):
         """查看详细运行诊断：版本、资源占用、平台与统计。"""
         started = time.perf_counter()
         try:
-            if self._settings.admin_only_detail and not event.is_admin():
-                yield event.plain_result("该指令仅管理员可用。")
+            if self._settings.admin_only_detail and not self._is_admin(event):
+                yield event.plain_result(
+                    "该指令仅管理员可用。若使用 QQ 官方机器人，请在插件配置的"
+                    "「管理员 ID 白名单」中补充你的用户 ID。"
+                )
                 return
 
             await self._stats.ensure_loaded()
@@ -186,6 +211,114 @@ class BotOnlineTestPlugin(Star):
             logger.error("[在线测试] LLM 工具执行失败：\n%s", traceback.format_exc())
             return "在线状态检查失败，请查看 AstrBot 日志。"
 
+    # ------------------------------------------------------------ WebUI 面板
+
+    def _register_web_api(self) -> None:
+        """注册 WebUI 面板使用的插件 Web API。
+
+        低版本 AstrBot 没有 ``register_web_api``，此时仅记录告警，
+        不影响聊天指令与统计功能。
+        """
+        register = getattr(self.context, "register_web_api", None)
+        if not callable(register):
+            logger.warning(
+                "[在线测试] 当前 AstrBot 不支持插件 Web API，WebUI 面板不可用"
+            )
+            return
+        try:
+            register(
+                f"/{PLUGIN_NAME}/overview",
+                self.page_overview,
+                ["GET"],
+                "在线测试面板数据",
+            )
+            register(
+                f"/{PLUGIN_NAME}/stats/reset",
+                self.page_reset_stats,
+                ["POST"],
+                "清空在线测试统计",
+            )
+        except Exception:
+            logger.error("[在线测试] 注册 Web API 失败：\n%s", traceback.format_exc())
+
+    async def page_overview(self):
+        """返回 WebUI 面板所需的运行状态与统计快照。"""
+        try:
+            await self._stats.ensure_loaded()
+            info = collect_runtime_info(self._started_at)
+            snapshot = self._stats.snapshot()
+            recent = [
+                {
+                    "time": safe_strftime(self._settings.time_format, item["t"]),
+                    "timestamp": item["t"],
+                    "name": item["name"],
+                    "platform": item["platform"],
+                }
+                for item in self._stats.recent_checks()
+            ]
+            return web_api.json_response(
+                {
+                    "plugin": {
+                        "name": PLUGIN_NAME,
+                        "version": PLUGIN_VERSION,
+                        "storage": self._stats.storage_backend,
+                    },
+                    "runtime": {
+                        "plugin_uptime": round(info.plugin_uptime, 3),
+                        "plugin_uptime_text": format_uptime(info.plugin_uptime),
+                        "process_uptime_text": format_uptime(info.process_uptime),
+                        "memory_text": format_memory(info.memory_mb),
+                        "memory_mb": info.memory_mb,
+                        "threads": info.threads,
+                        "python": info.python_version,
+                        "astrbot": info.astrbot_version,
+                        "os": info.os_name,
+                        "host": info.hostname,
+                    },
+                    "stats": {
+                        "total": snapshot.total,
+                        "today": snapshot.today,
+                        "users": snapshot.users,
+                        "last_text": self._format_last(snapshot),
+                        "last_timestamp": snapshot.last_at,
+                    },
+                    "top": [
+                        {"name": name, "count": count} for name, count in snapshot.top
+                    ],
+                    "recent": recent,
+                    "settings": {
+                        "cooldown_seconds": self._settings.cooldown_seconds,
+                        "show_latency": self._settings.show_latency,
+                        "show_uptime": self._settings.show_uptime,
+                        "admin_only_detail": self._settings.admin_only_detail,
+                        "max_tracked_users": self._settings.max_tracked_users,
+                        "admin_count": len(self._admin_ids),
+                    },
+                    "generated_at": time.time(),
+                    "generated_at_text": safe_strftime(self._settings.time_format),
+                }
+            )
+        except Exception:
+            logger.error("[在线测试] 面板数据读取失败：\n%s", traceback.format_exc())
+            return web_api.error_response(
+                "面板数据读取失败，请查看 AstrBot 日志", status_code=500
+            )
+
+    async def page_reset_stats(self):
+        """清空统计数据（需要前端二次确认）。"""
+        try:
+            payload = await web_api.read_json_body()
+            if not payload.get("confirm"):
+                return web_api.error_response(
+                    "需要 confirm=true 才能清空统计", status_code=400
+                )
+            await self._stats.reset()
+            logger.info("[在线测试] 统计已被 WebUI 面板清空")
+            return web_api.json_response({"ok": True})
+        except Exception:
+            logger.error("[在线测试] 清空统计失败：\n%s", traceback.format_exc())
+            return web_api.error_response("清空统计失败", status_code=500)
+
     # ---------------------------------------------------------------- 生命周期
 
     @filter.on_astrbot_loaded()
@@ -217,14 +350,18 @@ class BotOnlineTestPlugin(Star):
         started: float,
     ) -> dict[str, Any]:
         """组装模板占位符取值。"""
+        user_id, user_name = sender_identity(event)
         return {
             "time": safe_strftime(self._settings.time_format),
             "uptime": format_uptime(info.plugin_uptime),
             "process_uptime": format_uptime(info.process_uptime),
             "latency": format_latency(latency_ms),
             "cost": f"{(time.perf_counter() - started) * 1000:.1f} ms",
-            "user": event.get_sender_name() or "未知用户",
-            "platform": event.get_platform_name() or "未知平台",
+            "user": user_name,
+            "user_id": user_id,
+            "platform": platform_label(event),
+            "platform_id": platform_id(event),
+            "chat_type": chat_type(event),
             "version": PLUGIN_VERSION,
             "astrbot": info.astrbot_version,
             "python": info.python_version,
@@ -256,21 +393,23 @@ class BotOnlineTestPlugin(Star):
 
     def _record_check(self, event: AstrMessageEvent) -> StatsSnapshot:
         """记录一次成功测试并返回最新快照。"""
-        self._stats.record(event.get_sender_id(), event.get_sender_name())
+        user_id, user_name = sender_identity(event)
+        self._stats.record(user_id, user_name, platform=platform_label(event))
         return self._stats.snapshot()
+
+    def _is_admin(self, event: AstrMessageEvent) -> bool:
+        """管理员判定：配置白名单优先，兼容 QQ 官方机器人无角色信息的情况。"""
+        return is_admin(event, self._admin_ids)
 
     def _cooldown_remaining(self, event: AstrMessageEvent) -> float:
         """返回当前用户剩余冷却秒数，管理员不受限制。"""
         cooldown = self._settings.cooldown_seconds
         if cooldown <= 0:
             return 0.0
-        try:
-            if event.is_admin():
-                return 0.0
-        except Exception:
-            pass
+        if self._is_admin(event):
+            return 0.0
 
-        user_id = str(event.get_sender_id() or "unknown")
+        user_id, _ = sender_identity(event)
         now = time.monotonic()
         last_used = self._cooldowns.get(user_id)
         remaining = 0.0 if last_used is None else cooldown - (now - last_used)

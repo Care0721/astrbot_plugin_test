@@ -21,6 +21,7 @@ _SCHEMA_VERSION = 1
 _FLUSH_INTERVAL_SECONDS = 5.0
 _KEEP_DAYS = 30
 _MAX_NAME_LENGTH = 24
+_MAX_RECENT = 20
 
 
 @dataclass(slots=True)
@@ -80,12 +81,24 @@ class StatsStore:
             self._loaded = True
 
     def record(
-        self, user_id: str, user_name: str, timestamp: float | None = None
+        self,
+        user_id: str,
+        user_name: str,
+        timestamp: float | None = None,
+        platform: str | None = None,
     ) -> None:
-        """记录一次成功的在线测试。"""
+        """记录一次成功的在线测试。
+
+        Args:
+            user_id: 发送者 ID。
+            user_name: 展示昵称。
+            timestamp: 记录时间，默认当前时间。
+            platform: 平台展示名，用于最近记录列表。
+        """
         now = time.time() if timestamp is None else float(timestamp)
         user_key = _clean_key(user_id)
         display_name = _clean_name(user_name, user_key)
+        platform_name = _clean_name(platform, "未知平台")
         day_key = time.strftime("%Y-%m-%d", time.localtime(now))
 
         self._data["total"] = int(self._data.get("total", 0)) + 1
@@ -98,6 +111,18 @@ class StatsStore:
         entry["name"] = display_name
         users[user_key] = entry
         self._data["last"] = {"id": user_key, "name": display_name, "t": now}
+
+        recent = self._data.setdefault("recent", [])
+        recent.insert(
+            0,
+            {
+                "t": now,
+                "name": display_name,
+                "uid": user_key,
+                "p": platform_name,
+            },
+        )
+        del recent[_MAX_RECENT:]
 
         self._prune(day_key)
         self._dirty = True
@@ -148,6 +173,34 @@ class StatsStore:
             else None,
             top=ranked[:5],
         )
+
+    def recent_checks(self) -> list[dict[str, Any]]:
+        """返回最近记录（最新在前），供 WebUI 面板展示。"""
+        recent = self._data.get("recent")
+        if not isinstance(recent, list):
+            return []
+        items: list[dict[str, Any]] = []
+        for entry in recent[:_MAX_RECENT]:
+            if not isinstance(entry, dict):
+                continue
+            timestamp = _safe_float(entry.get("t"))
+            items.append(
+                {
+                    "t": timestamp or 0.0,
+                    "name": _clean_name(entry.get("name"), ""),
+                    "uid": _clean_key(entry.get("uid", "")),
+                    "platform": _clean_name(entry.get("p"), "未知平台"),
+                }
+            )
+        return items
+
+    async def reset(self) -> None:
+        """清空全部统计并立即落盘。"""
+        async with self._lock:
+            self._data = _empty_data()
+            self._loaded = True
+            self._dirty = True
+        await self.flush(force=True)
 
     async def _load_from_kv(self) -> dict[str, Any] | None:
         try:
@@ -202,7 +255,14 @@ class StatsStore:
 
 
 def _empty_data() -> dict[str, Any]:
-    return {"v": _SCHEMA_VERSION, "total": 0, "days": {}, "users": {}, "last": None}
+    return {
+        "v": _SCHEMA_VERSION,
+        "total": 0,
+        "days": {},
+        "users": {},
+        "last": None,
+        "recent": [],
+    }
 
 
 def _normalize(payload: dict[str, Any]) -> dict[str, Any]:
@@ -241,6 +301,26 @@ def _normalize(payload: dict[str, Any]) -> dict[str, Any]:
                 "name": _clean_name(raw_last.get("name"), ""),
                 "t": last_timestamp,
             }
+    raw_recent = payload.get("recent")
+    if isinstance(raw_recent, list):
+        recent: list[dict[str, Any]] = []
+        for entry in raw_recent:
+            if not isinstance(entry, dict):
+                continue
+            entry_timestamp = _safe_float(entry.get("t"))
+            if entry_timestamp is None:
+                continue
+            recent.append(
+                {
+                    "t": entry_timestamp,
+                    "name": _clean_name(entry.get("name"), ""),
+                    "uid": _clean_key(entry.get("uid", "")),
+                    "p": _clean_name(entry.get("p"), "未知平台"),
+                }
+            )
+            if len(recent) >= _MAX_RECENT:
+                break
+        data["recent"] = recent
     return data
 
 

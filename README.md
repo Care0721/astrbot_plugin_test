@@ -4,9 +4,9 @@
 
 # 在线测试 · astrbot_plugin_test
 
-一句话确认 Bot 是否在线，附带运行诊断与使用统计。
+一句话确认 Bot 是否在线，附带运行诊断、使用统计与 WebUI 面板。
 
-![version](https://img.shields.io/badge/version-2.0.0-blue)
+![version](https://img.shields.io/badge/version-2.1.0-blue)
 ![license](https://img.shields.io/badge/license-AGPL--3.0-green)
 ![astrbot](https://img.shields.io/badge/AstrBot-%E2%89%A54.5-purple)
 ![python](https://img.shields.io/badge/Python-3.10%2B-3776AB)
@@ -20,6 +20,9 @@
 本插件把这件事做成一条指令：发送 `/测试`，立即得到当前时间、运行时长与
 消息延迟。需要排查问题时，`/测试状态` 会给出完整运行诊断；`/测试统计`
 则记录谁在什么时候测过、测了多少次。
+
+OneBot v11 与 QQ 官方机器人开箱即用：平台名称自动汉化，昵称缺失自动回退，
+管理员可用 ID 白名单补齐 QQ 官方机器人缺失的角色信息。
 
 全部功能本地完成，不发起任何外部网络请求，不依赖第三方库。
 
@@ -35,6 +38,8 @@
 | 容错渲染 | 模板写错不会崩，未知占位符原样保留；关闭开关自动隐藏整行 |
 | 持久化 | KV 存储优先，失败自动降级为 JSON 文件；原子写入、自动裁剪 |
 | 国际化 | `zh-CN` / `en-US`，WebUI 切换语言时同步名称、描述与配置文案 |
+| 平台兼容 | OneBot v11 / QQ 官方机器人（含 Webhook）等 19 个适配器，平台名汉化、昵称与 ID 缺失自动回退 |
+| WebUI 面板 | 插件详情页内查看实时状态、统计、高频用户与最近记录，支持一键清空统计 |
 
 ## 指令
 
@@ -66,7 +71,7 @@ Bot 运行正常，未检测到掉线。
 Bot 运行诊断
 ──────────────
 版本信息
-  插件版本：2.0.0
+  插件版本：2.1.0
   AstrBot：4.30.0
   Python：3.13.12
 运行状态
@@ -76,7 +81,9 @@ Bot 运行诊断
   内存占用：312.4 MB
   线程数：24
 运行环境
-  消息平台：aiocqhttp
+  消息平台：OneBot v11
+  适配器 ID：aiocqhttp
+  会话类型：群聊
   操作系统：Linux 6.8.0 (x86_64)
   主机名：astrbot-server
 使用统计
@@ -85,6 +92,51 @@ Bot 运行诊断
   独立用户：17
   最近一次：2026-12-02 10:55:46 · 真纺
 ```
+
+## 平台兼容
+
+插件不绑定任何单一适配器，`metadata.yaml` 声明支持 19 个平台。
+OneBot v11 与 QQ 官方机器人这两类最常见的 QQ 接入方式做了专门处理：
+
+| 差异点 | OneBot v11（`aiocqhttp`） | QQ 官方机器人（`qq_official`） | 插件处理 |
+| --- | --- | --- | --- |
+| 平台名称 | `aiocqhttp` | `qq_official` / `qq_official_webhook` | 统一显示「OneBot v11」「QQ 官方机器人」，原始 ID 见 `{platform_id}` |
+| 发送者昵称 | 通常有 | 部分事件为空 | 依次回退 `sender.nickname` → 会话 ID → `用户<尾号>` |
+| 发送者 ID | 有 | 极少数事件为空 | 回退到会话 ID，避免统计出现空 key |
+| 管理员角色 | `event.role` 可用 | 通常不填充 | 用配置项 `admin_user_ids` 手动指定，冷却豁免与仅管理员指令同样生效 |
+| 会话类型 | 群聊 / 私聊 | 群聊 / 私聊 / 频道 | `{chat_type}` 输出「群聊」「私聊」 |
+
+配置示例（QQ 官方机器人推荐填写）：
+
+```text
+admin_user_ids: 123456789, 987654321
+```
+
+## WebUI 面板
+
+安装后在 WebUI「插件 → 在线测试 → 运行状态」打开，页面数据来自插件 Web API，
+随主题自动切换深浅色，支持中英文与窄屏。
+
+![运行状态面板](docs/panel.png)
+
+| 区块 | 内容 |
+| --- | --- |
+| 概览 | 累计测试、今日测试、独立用户、运行时长 |
+| 运行环境 | 插件 / AstrBot / Python 版本、进程运行时长、内存、线程、系统、主机名 |
+| 高频用户 | 测试次数 Top 5 |
+| 最近记录 | 最近 20 条（时间、用户、平台） |
+| 配置概览 | 冷却时间、存储后端、管理员白名单人数、诊断权限 |
+| 清空统计 | 二次点击确认后清空全部统计 |
+
+面板相关接口（仅登录 Dashboard 后可用）：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/astrbot_plugin_test/overview` | 状态与统计快照 |
+| POST | `/astrbot_plugin_test/stats/reset` | 清空统计，需 `{"confirm": true}` |
+
+> 面板依赖 AstrBot 的插件 Web API（4.30+ 提供）。低版本 AstrBot 会跳过注册，
+> 聊天指令、统计与持久化不受影响。
 
 ## 配置
 
@@ -101,6 +153,7 @@ Bot 运行诊断
 | `admin_only_detail` | bool | `false` | `/测试状态` 是否仅管理员可用 |
 | `max_tracked_users` | int | `200` | 统计保留的用户上限（10–10000） |
 | `time_format` | string | `%Y-%m-%d %H:%M:%S` | `strftime` 时间格式 |
+| `admin_user_ids` | string | 空 | 管理员 ID 白名单，逗号/空格/换行分隔；用于 QQ 官方机器人 |
 
 ### 模板占位符
 
@@ -112,7 +165,10 @@ Bot 运行诊断
 | `{latency}` | 端到端消息延迟 | 全部 |
 | `{cost}` | 本次指令处理耗时 | 全部 |
 | `{user}` | 触发者昵称 | 全部 |
-| `{platform}` | 消息平台 | 全部 |
+| `{platform}` | 消息平台展示名（如 `OneBot v11`、`QQ 官方机器人`） | 全部 |
+| `{platform_id}` | 适配器原始 ID（如 `aiocqhttp`、`qq_official`） | 全部 |
+| `{chat_type}` | 会话类型（群聊 / 私聊） | 全部 |
+| `{user_id}` | 触发者用户 ID | 全部 |
 | `{version}` | 插件版本 | 全部 |
 | `{total}` `{today}` `{users}` | 累计 / 今日 / 独立用户 | 全部 |
 | `{last}` | 最近一次测试 | 全部 |
@@ -151,7 +207,7 @@ git clone https://github.com/Care0721/astrbot_plugin_test.git
 - 统计仅记录：用户 ID、昵称、测试次数、最近测试时间。
 - 存储位置：优先 AstrBot 插件 KV 存储；不可用时写入
   `data/plugin_data/astrbot_plugin_test/stats.json`。
-- 自动裁剪：最多保留 30 天日期记录与 `max_tracked_users` 个用户。
+- 自动裁剪：最多保留 30 天日期记录、`max_tracked_users` 个用户与最近 20 条记录。
 - 不采集消息内容，不发起任何外部请求。
 
 ## 常见问题
@@ -169,6 +225,14 @@ git clone https://github.com/Care0721/astrbot_plugin_test.git
 
 **Q：统计会拖慢 Bot 吗？**
 统计为纯内存累加，落盘按 5 秒节流，单次开销可忽略。
+
+**Q：QQ 官方机器人上冷却不生效、`/测试状态` 提示仅管理员可用？**
+官方机器人一般不提供群管理角色，`event.role` 恒为 `member`。
+在配置项 `admin_user_ids` 填入你的用户 ID（`{user_id}` 占位符可查）即可。
+
+**Q：WebUI 里看不到「运行状态」页面？**
+确认 AstrBot 版本不低于 4.30，并在插件页刷新一次；页面由
+`views/overview/index.html` 提供，插件重载后出现。
 
 ## 开发
 

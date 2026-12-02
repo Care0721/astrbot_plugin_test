@@ -1,14 +1,14 @@
 {
   "metadata": {
     "display_name": "Online Test",
-    "short_desc": "Confirm the bot is online, with runtime diagnostics and usage stats.",
-    "desc": "Confirm whether the bot is online at a glance, together with uptime, message latency, resource usage and usage statistics."
+    "short_desc": "Confirm the bot is online, with diagnostics, stats and a WebUI panel.",
+    "desc": "Confirm whether the bot is online at a glance, together with uptime, message latency, resource usage and usage statistics. Works with OneBot and the official QQ bot."
   },
   "config": {
     "reply_template": {
       "title": "Online reply template",
       "description": "Content returned by /test.",
-      "hint": "Placeholders: {time} {uptime} {latency} {cost} {user} {platform} {version} {total} {today} {users} {last}. Lines using a disabled placeholder are hidden automatically."
+      "hint": "Placeholders: {time} {uptime} {latency} {cost} {user} {user_id} {platform} {platform_id} {chat_type} {version} {total} {today} {users} {last}. Lines using a disabled placeholder are hidden automatically."
     },
     "detail_template": {
       "title": "Diagnostics template",
@@ -45,6 +45,61 @@
     "time_format": {
       "title": "Time format",
       "description": "Python strftime format, e.g. %Y-%m-%d %H:%M:%S."
+    },
+    "admin_user_ids": {
+      "title": "Administrator ID allowlist",
+      "description": "User IDs treated as administrators, separated by commas or spaces. Leave empty to rely on the platform role only.",
+      "hint": "The official QQ bot usually does not report group admin roles; add your user ID here to bypass cooldowns and use admin-only commands."
+    }
+  },
+  "views": {
+    "overview": {
+      "title": "Runtime Status",
+      "description": "Live runtime status, usage statistics and recent checks, with a reset action.",
+      "subtitle": "Live runtime status and usage statistics of the online test plugin",
+      "auto_refresh": "Auto refresh",
+      "refresh": "Refresh",
+      "status_loading": "Connecting",
+      "status_ok": "Running",
+      "status_error": "Failed to load",
+      "total": "Total checks",
+      "today": "Today",
+      "users": "Unique users",
+      "uptime": "Uptime",
+      "hint_total": "Since the plugin was enabled",
+      "hint_today": "By local date",
+      "hint_users": "Deduplicated users",
+      "hint_uptime": "Since this instance loaded",
+      "runtime": "Runtime",
+      "top": "Top users",
+      "recent": "Recent checks",
+      "th_time": "Time",
+      "th_user": "User",
+      "th_platform": "Platform",
+      "danger_title": "Reset statistics",
+      "danger_desc": "Deletes all counters, users and recent checks. This cannot be undone and does not affect the plugin runtime.",
+      "reset": "Reset",
+      "reset_armed": "Click again to confirm",
+      "reset_done": "Cleared",
+      "empty": "No records yet",
+      "rt_version": "Plugin version",
+      "rt_astrbot": "AstrBot",
+      "rt_python": "Python",
+      "rt_process": "Process uptime",
+      "rt_memory": "Memory",
+      "rt_threads": "Threads",
+      "rt_os": "OS",
+      "rt_host": "Hostname",
+      "chip_cooldown": "Cooldown",
+      "chip_storage": "Storage",
+      "chip_admins": "Admin allowlist",
+      "chip_detail": "Diagnostics",
+      "detail_admin": "Admins only",
+      "detail_all": "Everyone",
+      "unit_seconds": "s",
+      "unit_times": "checks",
+      "unit_people": "users",
+      "foot_storage": "Storage backend"
     }
   }
 }

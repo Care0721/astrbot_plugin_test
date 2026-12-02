@@ -2,11 +2,16 @@ name: astrbot_plugin_test
 display_name: 在线测试
 desc: 一键确认 Bot 是否在线，并附带运行时长、消息延迟、资源占用与使用统计等诊断信息。
 short_desc: 一句话确认 Bot 在线，附带运行诊断与使用统计。
-version: 2.0.0
+version: 2.1.0
 author: Care
 repo: https://github.com/Care0721/astrbot_plugin_test
 category: utility
 astrbot_version: ">=4.5,<5"
+views:
+  - name: overview
+    target: plugin_page
+    title: 运行状态
+    description: 实时查看在线测试的运行状态、使用统计、最近记录，并可清空统计。
 support_platforms:
   - aiocqhttp
   - qq_official

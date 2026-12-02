@@ -24,41 +24,79 @@ class FakeResult:
         return f"FakeResult({self.text!r})"
 
 
-class FakeMessageObject:
-    """模拟 AstrBotMessage，只提供 timestamp。"""
+class FakeSender:
+    """模拟 AstrBotMessage.sender。"""
 
-    def __init__(self, timestamp: float | None = None) -> None:
+    def __init__(self, user_id: str = "", nickname: str | None = "") -> None:
+        self.user_id = user_id
+        self.nickname = nickname
+
+
+class FakeMessageObject:
+    """模拟 AstrBotMessage，只提供 timestamp / sender / group_id。"""
+
+    def __init__(
+        self,
+        timestamp: float | None = None,
+        sender: FakeSender | None = None,
+        group_id: str = "",
+    ) -> None:
         self.timestamp = int(time.time() if timestamp is None else timestamp)
+        self.sender = sender or FakeSender()
+        self.group_id = group_id
 
 
 class FakeEvent:
-    """模拟 AstrMessageEvent 中插件实际使用到的方法。"""
+    """模拟 AstrMessageEvent 中插件实际使用到的方法。
+
+    与真实实现一致：``get_sender_id`` / ``get_sender_name`` 都从
+    ``message_obj.sender`` 读取，因此可以构造 QQ 官方机器人那种
+    昵称或 ID 缺失的事件。
+    """
 
     def __init__(
         self,
         *,
         user_id: str = "10001",
-        sender_name: str = "真纺",
+        sender_name: str | None = "真纺",
         platform: str = "aiocqhttp",
         admin: bool = False,
         latency_seconds: float = 0.8,
+        group_id: str = "",
     ) -> None:
-        self.message_obj = FakeMessageObject(time.time() - latency_seconds)
+        self.message_obj = FakeMessageObject(
+            time.time() - latency_seconds,
+            FakeSender(user_id=user_id, nickname=sender_name),
+            group_id=group_id,
+        )
         self.message_str = "测试"
         self.unified_msg_origin = f"{platform}:FriendMessage:{user_id}"
-        self._user_id = user_id
-        self._sender_name = sender_name
         self._platform = platform
         self._admin = admin
 
     def get_sender_id(self) -> str:
-        return self._user_id
+        sender = getattr(self.message_obj, "sender", None)
+        user_id = getattr(sender, "user_id", None)
+        return user_id if isinstance(user_id, str) else ""
 
     def get_sender_name(self) -> str:
-        return self._sender_name
+        sender = getattr(self.message_obj, "sender", None)
+        nickname = getattr(sender, "nickname", None)
+        if nickname is None:
+            return ""
+        return nickname if isinstance(nickname, str) else str(nickname)
 
     def get_platform_name(self) -> str:
         return self._platform
+
+    def get_session_id(self) -> str:
+        return f"session-{self.get_sender_id() or 'x'}"
+
+    def get_group_id(self) -> str:
+        return getattr(self.message_obj, "group_id", "")
+
+    def is_private_chat(self) -> bool:
+        return not self.get_group_id()
 
     def is_admin(self) -> bool:
         return self._admin
@@ -150,10 +188,35 @@ class FakeLogger:
         self._record("debug")(message, *args, **kwargs)
 
 
+class FakeWebRequest:
+    """模拟 astrbot.api.web.request 代理，仅保留 json() 读取。"""
+
+    def __init__(self) -> None:
+        self.payload: dict[str, Any] = {}
+
+    async def json(self, default: Any = None) -> Any:
+        if self.payload is None:
+            return {} if default is None else default
+        return self.payload
+
+
+class FakeContext:
+    """模拟 Star Context，记录插件注册的 Web API。"""
+
+    def __init__(self) -> None:
+        self.web_apis: list[tuple[str, Any, list[str], str]] = []
+
+    def register_web_api(
+        self, route: str, handler: Any, methods: list[str], desc: str
+    ) -> None:
+        self.web_apis.append((route, handler, methods, desc))
+
+
 def install(data_path: str) -> dict[str, Any]:
     """把替身模块注册进 sys.modules，返回测试需要的句柄。"""
     filter_proxy = _FilterProxy()
     logger_proxy = FakeLogger()
+    web_request = FakeWebRequest()
 
     astrbot = types.ModuleType("astrbot")
     astrbot.__version__ = "4.30.0"
@@ -168,9 +231,18 @@ def install(data_path: str) -> dict[str, Any]:
     api_event.filter = filter_proxy
 
     api_star = types.ModuleType("astrbot.api.star")
-    api_star.Context = object
+    api_star.Context = FakeContext
     api_star.Star = FakeStar
     api_star.register = lambda *a, **k: lambda cls: cls
+
+    api_web = types.ModuleType("astrbot.api.web")
+    api_web.request = web_request
+    api_web.json_response = lambda payload, status_code=200: payload
+    api_web.error_response = lambda message, status_code=400: {
+        "ok": False,
+        "error": message,
+        "status": status_code,
+    }
 
     core = types.ModuleType("astrbot.core")
     core_utils = types.ModuleType("astrbot.core.utils")
@@ -186,6 +258,7 @@ def install(data_path: str) -> dict[str, Any]:
         "astrbot.api": api,
         "astrbot.api.event": api_event,
         "astrbot.api.star": api_star,
+        "astrbot.api.web": api_web,
         "astrbot.core": core,
         "astrbot.core.utils": core_utils,
         "astrbot.core.utils.astrbot_path": astrbot_path,
@@ -195,4 +268,6 @@ def install(data_path: str) -> dict[str, Any]:
         "filter": filter_proxy,
         "logger": logger_proxy,
         "modules": modules,
+        "web_request": web_request,
+        "context_cls": FakeContext,
     }

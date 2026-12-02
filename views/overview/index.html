@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>在线测试 · 运行状态</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="head">
+        <div class="head-main">
+          <div class="mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12h4l2-6 4 12 2-6h6" />
+            </svg>
+          </div>
+          <div>
+            <h1 id="title">运行状态</h1>
+            <p class="sub" id="subtitle">实时查看在线测试插件的运行情况与使用统计</p>
+          </div>
+        </div>
+        <div class="head-actions">
+          <span class="status" id="status" data-state="loading">
+            <span class="dot"></span>
+            <span id="status-text">连接中</span>
+          </span>
+          <label class="switch" title="每 15 秒自动刷新">
+            <input type="checkbox" id="auto-refresh" checked />
+            <span id="auto-label">自动刷新</span>
+          </label>
+          <button class="btn ghost" id="refresh" type="button">刷新</button>
+        </div>
+      </header>
+
+      <section class="grid stats" aria-label="统计概览">
+        <article class="card stat">
+          <p class="label" id="label-total">累计测试</p>
+          <p class="value" id="stat-total">–</p>
+          <p class="hint" id="hint-total">自插件启用以来</p>
+        </article>
+        <article class="card stat">
+          <p class="label" id="label-today">今日测试</p>
+          <p class="value" id="stat-today">–</p>
+          <p class="hint" id="hint-today">按本地日期统计</p>
+        </article>
+        <article class="card stat">
+          <p class="label" id="label-users">独立用户</p>
+          <p class="value" id="stat-users">–</p>
+          <p class="hint" id="hint-users">去重后的测试用户</p>
+        </article>
+        <article class="card stat">
+          <p class="label" id="label-uptime">运行时长</p>
+          <p class="value value-sm" id="stat-uptime">–</p>
+          <p class="hint" id="hint-uptime">插件实例加载至今</p>
+        </article>
+      </section>
+
+      <section class="grid two">
+        <article class="card">
+          <h2 id="title-runtime">运行环境</h2>
+          <dl class="kv" id="runtime-list">
+            <div><dt>插件版本</dt><dd id="rt-version">–</dd></div>
+            <div><dt>AstrBot</dt><dd id="rt-astrbot">–</dd></div>
+            <div><dt>Python</dt><dd id="rt-python">–</dd></div>
+            <div><dt>进程运行时长</dt><dd id="rt-process">–</dd></div>
+            <div><dt>内存占用</dt><dd id="rt-memory">–</dd></div>
+            <div><dt>线程数</dt><dd id="rt-threads">–</dd></div>
+            <div><dt>操作系统</dt><dd id="rt-os">–</dd></div>
+            <div><dt>主机名</dt><dd id="rt-host">–</dd></div>
+          </dl>
+        </article>
+
+        <article class="card">
+          <h2 id="title-top">高频用户</h2>
+          <ol class="ranking" id="top-list">
+            <li class="empty" id="top-empty">暂无记录</li>
+          </ol>
+          <div class="chips" id="settings-chips"></div>
+        </article>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2 id="title-recent">最近记录</h2>
+          <span class="muted" id="recent-count"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th id="th-time">时间</th>
+                <th id="th-user">用户</th>
+                <th id="th-platform">平台</th>
+              </tr>
+            </thead>
+            <tbody id="recent-body">
+              <tr><td colspan="3" class="empty">暂无记录</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card danger">
+        <div>
+          <h2 id="title-danger">清空统计</h2>
+          <p class="muted" id="danger-desc">
+            删除全部累计次数、用户与最近记录，不可恢复。插件运行状态不受影响。
+          </p>
+        </div>
+        <button class="btn danger" id="reset" type="button">清空统计</button>
+      </section>
+
+      <footer class="foot">
+        <span id="foot-time">–</span>
+        <span class="sep">·</span>
+        <span id="foot-storage">–</span>
+      </footer>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

@@ -57,5 +57,12 @@
     "title": "时间格式",
     "description": "使用 Python strftime 格式，例如 %Y-%m-%d %H:%M:%S。",
     "default": "%Y-%m-%d %H:%M:%S"
+  },
+  "admin_user_ids": {
+    "type": "string",
+    "title": "管理员 ID 白名单",
+    "description": "手动指定管理员用户 ID，多个用逗号或空格分隔；留空则只依赖平台提供的角色信息。",
+    "hint": "QQ 官方机器人通常不提供群管理角色，需在此填写自己的用户 ID 才能豁免冷却、使用仅管理员指令。",
+    "default": ""
   }
 }

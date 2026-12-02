@@ -35,6 +35,8 @@ DEFAULT_DETAIL_TEMPLATE = (
     "  线程数：{threads}\n"
     "运行环境\n"
     "  消息平台：{platform}\n"
+    "  适配器 ID：{platform_id}\n"
+    "  会话类型：{chat_type}\n"
     "  操作系统：{os}\n"
     "  主机名：{host}\n"
     "使用统计\n"
@@ -100,6 +102,30 @@ def _as_int(value: Any, default: int, minimum: int, maximum: int) -> int:
     return int(_as_float(value, float(default), float(minimum), float(maximum)))
 
 
+def _as_id_set(value: Any) -> tuple[str, ...]:
+    """把管理员 ID 配置解析为去重元组。
+
+    支持逗号、中文逗号、分号、空白分隔；QQ 官方机器人场景常需要手动
+    填写管理员 ID，因此这里尽量宽松。
+    """
+    if isinstance(value, (list, tuple, set)):
+        raw_items = [str(item) for item in value]
+    elif isinstance(value, str):
+        normalized = value
+        for separator in ("，", "；", ";", ",", "|", "\n", "\r", "\t", " "):
+            normalized = normalized.replace(separator, " ")
+        raw_items = normalized.split(" ")
+    else:
+        return ()
+
+    seen: dict[str, None] = {}
+    for item in raw_items:
+        cleaned = item.strip()
+        if cleaned:
+            seen.setdefault(cleaned[:64], None)
+    return tuple(seen)
+
+
 @dataclass(slots=True)
 class PluginSettings:
     """插件运行期配置快照。"""
@@ -113,6 +139,7 @@ class PluginSettings:
     admin_only_detail: bool = False
     max_tracked_users: int = 200
     time_format: str = DEFAULT_TIME_FORMAT
+    admin_user_ids: tuple[str, ...] = ()
 
     @classmethod
     def from_config(cls, config: Mapping[str, Any] | None) -> PluginSettings:
@@ -141,6 +168,7 @@ class PluginSettings:
                 source.get("max_tracked_users"), 200, 10, _MAX_TRACKED_USERS_LIMIT
             ),
             time_format=time_format,
+            admin_user_ids=_as_id_set(source.get("admin_user_ids")),
         )
 
     @property

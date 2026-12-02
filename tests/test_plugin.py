@@ -86,8 +86,9 @@ class PluginTestBase(unittest.TestCase):
 
     # ------------------------------------------------------------- 辅助方法
 
-    def make_plugin(self, **config):
-        return self.module.BotOnlineTestPlugin(context=None, config=config)
+    def make_plugin(self, context=None, **config):
+        self.context = self.handles["context_cls"]() if context is None else context
+        return self.module.BotOnlineTestPlugin(context=self.context, config=config)
 
     def run_command(self, plugin, handler_name: str, event) -> str:
         handler = getattr(plugin, handler_name)
@@ -272,7 +273,9 @@ class DetailAndStatsTest(PluginTestBase):
         self.assertIn("Bot 运行诊断", text)
         self.assertIn("Python：", text)
         self.assertIn("AstrBot：", text)
-        self.assertIn("消息平台：aiocqhttp", text)
+        self.assertIn("消息平台：OneBot v11", text)
+        self.assertIn("适配器 ID：aiocqhttp", text)
+        self.assertIn("会话类型：私聊", text)
 
     def test_detail_can_be_admin_only(self):
         plugin = self.make_plugin(admin_only_detail=True)
@@ -342,6 +345,151 @@ class PersistenceTest(PluginTestBase):
         text = self.run_command(plugin, "test_stats", fake_astrbot.FakeEvent())
         self.assertIn("累计测试：0 次", text)
         fake_astrbot.FakeStar.kv_should_fail = False
+
+
+class PlatformCompatTest(PluginTestBase):
+    """OneBot v11 与 QQ 官方机器人的差异处理。"""
+
+    def test_platform_labels(self):
+        module = self.module
+        onebot = fake_astrbot.FakeEvent(platform="aiocqhttp")
+        qq = fake_astrbot.FakeEvent(platform="qq_official")
+        qq_hook = fake_astrbot.FakeEvent(platform="qq_official_webhook")
+        unknown = fake_astrbot.FakeEvent(platform="some_new_adapter")
+        self.assertEqual(module.platform_label(onebot), "OneBot v11")
+        self.assertEqual(module.platform_id(onebot), "aiocqhttp")
+        self.assertEqual(module.platform_label(qq), "QQ 官方机器人")
+        self.assertEqual(module.platform_label(qq_hook), "QQ 官方机器人（Webhook）")
+        self.assertEqual(module.platform_label(unknown), "some_new_adapter")
+
+    def test_chat_type_detection(self):
+        private = fake_astrbot.FakeEvent()
+        group = fake_astrbot.FakeEvent(group_id="g-1")
+        self.assertEqual(self.module.chat_type(private), "私聊")
+        self.assertEqual(self.module.chat_type(group), "群聊")
+
+    def test_qq_official_missing_nickname_falls_back(self):
+        event = fake_astrbot.FakeEvent(
+            user_id="9F2C1A77", sender_name=None, platform="qq_official"
+        )
+        user_id, name = self.module.sender_identity(event)
+        self.assertEqual(user_id, "9F2C1A77")
+        self.assertEqual(name, "用户1A77")
+
+    def test_missing_sender_id_falls_back_to_session(self):
+        event = fake_astrbot.FakeEvent(user_id="", sender_name="")
+        user_id, name = self.module.sender_identity(event)
+        self.assertTrue(user_id.startswith("session-"))
+        self.assertTrue(name)
+
+    def test_qq_official_reply_renders_platform(self):
+        plugin = self.make_plugin(cooldown_seconds=0)
+        event = fake_astrbot.FakeEvent(
+            platform="qq_official", sender_name=None, group_id="g-1"
+        )
+        detail = self.run_command(plugin, "test_detail", event)
+        self.assertIn("消息平台：QQ 官方机器人", detail)
+        self.assertIn("适配器 ID：qq_official", detail)
+        self.assertIn("会话类型：群聊", detail)
+
+    def test_admin_allowlist_bypasses_cooldown_on_qq_official(self):
+        plugin = self.make_plugin(cooldown_seconds=30, admin_user_ids="123456, 7788")
+        event = fake_astrbot.FakeEvent(
+            user_id="123456", platform="qq_official", admin=False
+        )
+        for _ in range(2):
+            text = self.run_command(plugin, "test_online", event)
+            self.assertIn("Bot 在线状态确认", text)
+
+    def test_admin_allowlist_unlocks_admin_only_detail(self):
+        plugin = self.make_plugin(admin_only_detail=True, admin_user_ids="123456\n7788")
+        allowed = self.run_command(
+            plugin,
+            "test_detail",
+            fake_astrbot.FakeEvent(user_id="7788", platform="qq_official"),
+        )
+        self.assertIn("Bot 运行诊断", allowed)
+        denied = self.run_command(
+            plugin,
+            "test_detail",
+            fake_astrbot.FakeEvent(user_id="999", platform="qq_official"),
+        )
+        self.assertIn("仅管理员可用", denied)
+
+    def test_admin_ids_parsing(self):
+        settings = self.module.PluginSettings.from_config(
+            {"admin_user_ids": "111，222;333 444  111"}
+        )
+        self.assertEqual(settings.admin_user_ids, ("111", "222", "333", "444"))
+
+
+class WebPanelTest(PluginTestBase):
+    """WebUI 面板的后端接口。"""
+
+    def test_web_api_registered(self):
+        self.make_plugin()
+        routes = [item[0] for item in self.context.web_apis]
+        self.assertIn("/astrbot_plugin_test/overview", routes)
+        self.assertIn("/astrbot_plugin_test/stats/reset", routes)
+        methods = {item[0]: item[2] for item in self.context.web_apis}
+        self.assertEqual(methods["/astrbot_plugin_test/overview"], ["GET"])
+        self.assertEqual(methods["/astrbot_plugin_test/stats/reset"], ["POST"])
+
+    def test_overview_payload(self):
+        plugin = self.make_plugin(cooldown_seconds=0)
+        self.run_command(plugin, "test_online", fake_astrbot.FakeEvent())
+        payload = asyncio.run(plugin.page_overview())
+        self.assertEqual(payload["plugin"]["version"], self.module.PLUGIN_VERSION)
+        self.assertEqual(payload["stats"]["total"], 1)
+        self.assertEqual(payload["stats"]["users"], 1)
+        self.assertEqual(payload["top"][0]["count"], 1)
+        self.assertEqual(len(payload["recent"]), 1)
+        self.assertEqual(payload["recent"][0]["platform"], "OneBot v11")
+        self.assertIn("plugin_uptime_text", payload["runtime"])
+        self.assertIn("admin_count", payload["settings"])
+
+    def test_overview_works_without_web_support(self):
+        plugin = self.make_plugin(context=object())
+        payload = asyncio.run(plugin.page_overview())
+        self.assertEqual(payload["stats"]["total"], 0)
+
+    def test_reset_requires_confirmation(self):
+        plugin = self.make_plugin(cooldown_seconds=0)
+        self.run_command(plugin, "test_online", fake_astrbot.FakeEvent())
+        self.handles["web_request"].payload = {}
+        result = asyncio.run(plugin.page_reset_stats())
+        self.assertFalse(result.get("ok", True))
+        self.assertEqual(asyncio.run(plugin.page_overview())["stats"]["total"], 1)
+
+    def test_reset_clears_stats(self):
+        plugin = self.make_plugin(cooldown_seconds=0)
+        self.run_command(plugin, "test_online", fake_astrbot.FakeEvent())
+        self.handles["web_request"].payload = {"confirm": True}
+        result = asyncio.run(plugin.page_reset_stats())
+        self.assertTrue(result["ok"])
+        payload = asyncio.run(plugin.page_overview())
+        self.assertEqual(payload["stats"]["total"], 0)
+        self.assertEqual(payload["recent"], [])
+
+
+class RecentChecksTest(PluginTestBase):
+    """最近记录列表的容量与顺序。"""
+
+    def test_recent_is_newest_first_and_capped(self):
+        store = self.module.StatsStore(max_users=10, file_path=self.stats_file())
+        asyncio.run(store.ensure_loaded())
+        for index in range(25):
+            store.record(
+                str(index),
+                f"用户{index}",
+                timestamp=1000 + index,
+                platform="OneBot v11",
+            )
+        recent = store.recent_checks()
+        self.assertEqual(len(recent), 20)
+        self.assertEqual(recent[0]["name"], "用户24")
+        self.assertEqual(recent[-1]["name"], "用户5")
+        self.assertEqual(recent[0]["platform"], "OneBot v11")
 
 
 if __name__ == "__main__":
