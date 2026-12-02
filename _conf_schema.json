@@ -1,8 +1,61 @@
 {
   "reply_template": {
+    "type": "text",
+    "title": "在线确认回复模板",
+    "description": "发送 /测试 时返回的内容。",
+    "hint": "支持占位符：{time} {uptime} {latency} {cost} {user} {platform} {version} {total} {today} {users} {last}。关闭「显示运行时长 / 显示消息延迟」后，对应占位符所在整行会被自动隐藏。",
+    "default": "Bot 在线状态确认\n当前时间：{time}\n运行时长：{uptime}\n消息延迟：{latency}\nBot 运行正常，未检测到掉线。\n发送 /测试状态 可查看详细诊断。"
+  },
+  "detail_template": {
+    "type": "text",
+    "title": "详细诊断模板",
+    "description": "发送 /测试状态 时返回的内容。",
+    "hint": "在通用占位符之外，额外支持：{astrbot} {python} {memory} {threads} {os} {host} {process_uptime} {top}。",
+    "default": "Bot 运行诊断\n──────────────\n版本信息\n  插件版本：{version}\n  AstrBot：{astrbot}\n  Python：{python}\n运行状态\n  插件运行时长：{uptime}\n  进程运行时长：{process_uptime}\n  消息延迟：{latency}\n  内存占用：{memory}\n  线程数：{threads}\n运行环境\n  消息平台：{platform}\n  操作系统：{os}\n  主机名：{host}\n使用统计\n  累计测试：{total} 次\n  今日测试：{today} 次\n  独立用户：{users}\n  最近一次：{last}"
+  },
+  "stats_template": {
+    "type": "text",
+    "title": "统计模板",
+    "description": "发送 /测试统计 时返回的内容。",
+    "hint": "支持 {total} {today} {users} {last} {top} {time} {version}。{top} 会展开为高频用户列表。",
+    "default": "测试统计\n──────────────\n累计测试：{total} 次\n今日测试：{today} 次\n独立用户：{users}\n最近一次：{last}\n高频用户\n{top}"
+  },
+  "cooldown_seconds": {
+    "type": "float",
+    "title": "冷却时间（秒）",
+    "description": "同一用户两次测试之间的最小间隔，0 表示不限制。",
+    "hint": "管理员不受冷却限制。默认 3 秒，可有效防止刷屏。",
+    "default": 3.0
+  },
+  "show_latency": {
+    "type": "bool",
+    "title": "显示消息延迟",
+    "description": "是否在回复中展示端到端消息延迟。",
+    "default": true
+  },
+  "show_uptime": {
+    "type": "bool",
+    "title": "显示运行时长",
+    "description": "是否在回复中展示插件运行时长。",
+    "default": true
+  },
+  "admin_only_detail": {
+    "type": "bool",
+    "title": "诊断仅管理员可用",
+    "description": "开启后 /测试状态 仅管理员可执行，避免暴露运行环境信息。",
+    "default": false
+  },
+  "max_tracked_users": {
+    "type": "int",
+    "title": "统计用户上限",
+    "description": "统计中最多保留的用户数量，超出后淘汰最久未使用的记录。",
+    "hint": "取值范围 10 - 10000，默认 200。",
+    "default": 200
+  },
+  "time_format": {
     "type": "string",
-    "title": "Bot 在线测试回复模板",
-    "description": "支持 {time} 占位符（会自动替换成当前时间）。可随意修改文字，保持严肃正式语气。",
-    "default": "Bot 在线状态确认\n当前时间：{time}\nBot 运行正常，未检测到掉线。\n如需进一步测试或确认状态，请随时发送指令。"
+    "title": "时间格式",
+    "description": "使用 Python strftime 格式，例如 %Y-%m-%d %H:%M:%S。",
+    "default": "%Y-%m-%d %H:%M:%S"
   }
 }

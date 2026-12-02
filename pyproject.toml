@@ -1,0 +1,18 @@
+# ruff 配置：AstrBot 插件开发规范建议提交前使用 ruff 格式化
+# 用法：ruff check . && ruff format .
+
+[tool.ruff]
+line-length = 88
+target-version = "py310"
+extend-exclude = [".git", "__pycache__", "data"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP", "SIM"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["core", "tests"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"

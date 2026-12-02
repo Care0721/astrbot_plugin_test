@@ -1,0 +1,50 @@
+{
+  "metadata": {
+    "display_name": "在线测试",
+    "short_desc": "一句话确认 Bot 在线，附带运行诊断与使用统计。",
+    "desc": "一键确认 Bot 是否在线，并附带运行时长、消息延迟、资源占用与使用统计等诊断信息。"
+  },
+  "config": {
+    "reply_template": {
+      "title": "在线确认回复模板",
+      "description": "发送 /测试 时返回的内容。",
+      "hint": "支持占位符：{time} {uptime} {latency} {cost} {user} {platform} {version} {total} {today} {users} {last}。关闭「显示运行时长 / 显示消息延迟」后，对应占位符所在整行会被自动隐藏。"
+    },
+    "detail_template": {
+      "title": "详细诊断模板",
+      "description": "发送 /测试状态 时返回的内容。",
+      "hint": "在通用占位符之外，额外支持：{astrbot} {python} {memory} {threads} {os} {host} {process_uptime} {top}。"
+    },
+    "stats_template": {
+      "title": "统计模板",
+      "description": "发送 /测试统计 时返回的内容。",
+      "hint": "支持 {total} {today} {users} {last} {top} {time} {version}。{top} 会展开为高频用户列表。"
+    },
+    "cooldown_seconds": {
+      "title": "冷却时间（秒）",
+      "description": "同一用户两次测试之间的最小间隔，0 表示不限制。",
+      "hint": "管理员不受冷却限制。默认 3 秒，可有效防止刷屏。"
+    },
+    "show_latency": {
+      "title": "显示消息延迟",
+      "description": "是否在回复中展示端到端消息延迟。"
+    },
+    "show_uptime": {
+      "title": "显示运行时长",
+      "description": "是否在回复中展示插件运行时长。"
+    },
+    "admin_only_detail": {
+      "title": "诊断仅管理员可用",
+      "description": "开启后 /测试状态 仅管理员可执行，避免暴露运行环境信息。"
+    },
+    "max_tracked_users": {
+      "title": "统计用户上限",
+      "description": "统计中最多保留的用户数量，超出后淘汰最久未使用的记录。",
+      "hint": "取值范围 10 - 10000，默认 200。"
+    },
+    "time_format": {
+      "title": "时间格式",
+      "description": "使用 Python strftime 格式，例如 %Y-%m-%d %H:%M:%S。"
+    }
+  }
+}

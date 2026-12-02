@@ -1,0 +1,50 @@
+{
+  "metadata": {
+    "display_name": "Online Test",
+    "short_desc": "Confirm the bot is online, with runtime diagnostics and usage stats.",
+    "desc": "Confirm whether the bot is online at a glance, together with uptime, message latency, resource usage and usage statistics."
+  },
+  "config": {
+    "reply_template": {
+      "title": "Online reply template",
+      "description": "Content returned by /test.",
+      "hint": "Placeholders: {time} {uptime} {latency} {cost} {user} {platform} {version} {total} {today} {users} {last}. Lines using a disabled placeholder are hidden automatically."
+    },
+    "detail_template": {
+      "title": "Diagnostics template",
+      "description": "Content returned by /test status.",
+      "hint": "In addition to common placeholders: {astrbot} {python} {memory} {threads} {os} {host} {process_uptime} {top}."
+    },
+    "stats_template": {
+      "title": "Statistics template",
+      "description": "Content returned by /test stats.",
+      "hint": "Supports {total} {today} {users} {last} {top} {time} {version}. {top} expands into a top-user list."
+    },
+    "cooldown_seconds": {
+      "title": "Cooldown (seconds)",
+      "description": "Minimum interval between two checks from the same user; 0 disables the limit.",
+      "hint": "Administrators bypass the cooldown. Defaults to 3 seconds."
+    },
+    "show_latency": {
+      "title": "Show message latency",
+      "description": "Whether to include end-to-end message latency in replies."
+    },
+    "show_uptime": {
+      "title": "Show uptime",
+      "description": "Whether to include plugin uptime in replies."
+    },
+    "admin_only_detail": {
+      "title": "Diagnostics for admins only",
+      "description": "When enabled, only administrators can run the diagnostics command."
+    },
+    "max_tracked_users": {
+      "title": "Tracked user limit",
+      "description": "Maximum number of users kept in statistics; least recently used entries are evicted first.",
+      "hint": "Range 10 - 10000, default 200."
+    },
+    "time_format": {
+      "title": "Time format",
+      "description": "Python strftime format, e.g. %Y-%m-%d %H:%M:%S."
+    }
+  }
+}
